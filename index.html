@@ -1,0 +1,1440 @@
+<!DOCTYPE html>
+<html lang="ja" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Smart Schedule Manager</title>
+  
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- FontAwesome -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  
+  <!-- Tailwind Configuration -->
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            bg: 'var(--color-bg)',
+            surface: 'var(--color-surface)',
+            primary: 'var(--color-primary)',
+            primaryFade: 'var(--color-primary-fade)',
+            textMain: 'var(--color-text-main)',
+            textSub: 'var(--color-text-sub)',
+            border: 'var(--color-border)',
+            genreTask: '#ef4444',
+            genreJob: '#10b981',
+            genrePlay: '#f59e0b',
+            genreImportant: '#8b5cf6',
+            genreOther: '#3b82f6',
+          },
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+          }
+        }
+      }
+    }
+  </script>
+
+  <!-- Custom Styles -->
+  <style>
+    /* CSS Variables for Themes */
+    :root {
+      --color-bg: #f9fafb;
+      --color-surface: #ffffff;
+      --color-text-main: #111827;
+      --color-text-sub: #6b7280;
+      --color-primary: #3b82f6;
+      --color-primary-fade: rgba(59, 130, 246, 0.1);
+      --color-border: #e5e7eb;
+      --overlay-opacity: 0;
+    }
+    
+    [data-theme="dark"] {
+      --color-bg: #111827;
+      --color-surface: #1f2937;
+      --color-text-main: #f9fafb;
+      --color-text-sub: #9ca3af;
+      --color-primary: #60a5fa;
+      --color-primary-fade: rgba(96, 165, 250, 0.15);
+      --color-border: #374151;
+    }
+    
+    [data-theme="pink"] {
+      --color-bg: #fff1f2;
+      --color-surface: #ffffff;
+      --color-text-main: #4c0519;
+      --color-text-sub: #881337;
+      --color-primary: #f43f5e;
+      --color-primary-fade: rgba(244, 63, 94, 0.1);
+      --color-border: #fecdd3;
+    }
+
+    [data-theme="mint"] {
+      --color-bg: #f0fdf4;
+      --color-surface: #ffffff;
+      --color-text-main: #14532d;
+      --color-text-sub: #166534;
+      --color-primary: #10b981;
+      --color-primary-fade: rgba(16, 185, 129, 0.1);
+      --color-border: #bbf7d0;
+    }
+
+    /* Base Setup */
+    html { font-size: 16px; transition: font-size 0.3s; }
+    html.text-sm { font-size: 14px; }
+    html.text-lg { font-size: 18px; }
+    
+    body {
+      background-color: var(--color-bg);
+      color: var(--color-text-main);
+      transition: background-color 0.3s, color 0.3s;
+      margin: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* Custom Background Layers */
+    #custom-bg-layer {
+      position: fixed; inset: 0; z-index: -2;
+      background-size: cover; background-position: center;
+      transition: background-image 0.5s;
+    }
+    #custom-overlay-layer {
+      position: fixed; inset: 0; z-index: -1;
+      background-color: var(--color-bg);
+      opacity: var(--overlay-opacity);
+    }
+
+    /* Scrollbar */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-thumb { background: var(--color-border); border-radius: 3px; }
+
+    /* Hide elements visually */
+    .hidden-view { display: none !important; }
+
+    /* Calendar Grid */
+    .calendar-week {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      grid-auto-rows: minmax(1.5rem, auto);
+      gap: 2px;
+      margin-bottom: 2px;
+    }
+    .calendar-day-header { grid-row: 1; text-align: center; padding: 2px; font-size: 0.8rem; border-top: 1px solid var(--color-border); }
+    .calendar-event { margin: 1px; font-size: 0.75rem; padding: 2px 4px; border-radius: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+
+    /* Timeline */
+    .timeline-container { position: relative; height: 1440px; /* 24h * 60px */ background: repeating-linear-gradient(to bottom, transparent, transparent 59px, var(--color-border) 60px); }
+    .timeline-event { position: absolute; left: 50px; right: 10px; border-radius: 6px; padding: 4px 8px; font-size: 0.85rem; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.1); cursor: pointer; }
+    .timeline-time-label { position: absolute; left: 0; width: 45px; text-align: right; font-size: 0.75rem; color: var(--color-text-sub); transform: translateY(-50%); }
+
+    /* Forms & Inputs */
+    input[type="text"], input[type="number"], input[type="date"], input[type="datetime-local"], select {
+      background-color: var(--color-surface);
+      color: var(--color-text-main);
+      border: 1px solid var(--color-border);
+      outline: none;
+    }
+    input:focus, select:focus { border-color: var(--color-primary); box-shadow: 0 0 0 2px var(--color-primary-fade); }
+
+    /* Animations */
+    @keyframes slideDown { from { transform: translateY(-100%); } to { transform: translateY(0); } }
+    .animate-slide-down { animation: slideDown 0.3s ease-out forwards; }
+    @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+    .animate-fade-in { animation: fadeIn 0.2s ease-out forwards; }
+  </style>
+</head>
+<body class="font-sans antialiased pb-20">
+
+  <!-- Backgrounds -->
+  <div id="custom-bg-layer"></div>
+  <div id="custom-overlay-layer"></div>
+
+  <!-- Header -->
+  <header class="bg-surface shadow-sm sticky top-0 z-30 px-4 py-3 flex justify-between items-center">
+    <h1 id="header-title" class="text-xl font-bold text-primary">ホーム</h1>
+    <div class="flex gap-3">
+      <button id="btn-notification-test" class="text-textSub hover:text-primary"><i class="fas fa-bell"></i></button>
+    </div>
+  </header>
+
+  <!-- Views -->
+  <main id="app-content" class="p-4 max-w-4xl mx-auto">
+    
+    <!-- View: Home -->
+    <section id="view-home" class="view-section space-y-6">
+      <!-- Today's Highlight -->
+      <div class="bg-primary text-white p-5 rounded-2xl shadow-lg relative overflow-hidden">
+        <div class="absolute -right-10 -top-10 opacity-20"><i class="fas fa-calendar-check text-9xl"></i></div>
+        <h2 class="text-sm font-semibold opacity-90 mb-1">今日の予定</h2>
+        <div id="home-today-list" class="space-y-2 relative z-10">
+          <!-- JS Inject -->
+        </div>
+      </div>
+
+      <!-- Countdowns -->
+      <div>
+        <h3 class="text-sm font-bold text-textSub mb-2"><i class="fas fa-hourglass-half mr-1"></i> カウントダウン (重要予定)</h3>
+        <div id="home-countdown-list" class="flex gap-3 overflow-x-auto pb-2 snap-x">
+          <!-- JS Inject -->
+        </div>
+      </div>
+
+      <!-- Widget: This Week & Todos -->
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div class="bg-surface border border-border p-4 rounded-xl shadow-sm">
+          <h3 class="text-sm font-bold mb-3 border-b border-border pb-1">今週の予定</h3>
+          <ul id="home-week-list" class="space-y-2 text-sm max-h-60 overflow-y-auto"></ul>
+        </div>
+        <div class="bg-surface border border-border p-4 rounded-xl shadow-sm">
+          <h3 class="text-sm font-bold mb-3 border-b border-border pb-1">未完了のTODO (全予定)</h3>
+          <ul id="home-todo-list" class="space-y-2 text-sm max-h-60 overflow-y-auto"></ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- View: Calendar -->
+    <section id="view-calendar" class="view-section hidden-view">
+      <div class="flex justify-between items-center mb-4 bg-surface p-2 rounded-lg shadow-sm border border-border">
+        <button id="cal-prev" class="p-2 text-textSub hover:text-primary"><i class="fas fa-chevron-left"></i></button>
+        <h2 id="cal-month-label" class="text-lg font-bold">2026年 11月</h2>
+        <button id="cal-next" class="p-2 text-textSub hover:text-primary"><i class="fas fa-chevron-right"></i></button>
+      </div>
+      <div class="bg-surface rounded-xl shadow-sm border border-border p-2 overflow-x-auto">
+        <div class="min-w-[500px]">
+          <!-- Days Header -->
+          <div class="grid grid-cols-7 gap-1 mb-1 text-center text-xs font-bold text-textSub">
+            <div class="text-red-500">日</div><div>月</div><div>火</div><div>水</div><div>木</div><div>金</div><div class="text-blue-500">土</div>
+          </div>
+          <!-- Calendar Body -->
+          <div id="calendar-body" class="flex flex-col gap-1">
+            <!-- JS Inject -->
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- View: Timeline -->
+    <section id="view-timeline" class="view-section hidden-view">
+      <div class="flex justify-between items-center mb-4 bg-surface p-2 rounded-lg shadow-sm border border-border">
+        <input type="date" id="timeline-date" class="bg-transparent font-bold text-lg p-1 outline-none w-full">
+      </div>
+      <div class="bg-surface rounded-xl shadow-sm border border-border p-4 overflow-y-auto" style="height: 65vh;">
+        <div id="timeline-canvas" class="timeline-container">
+          <!-- Background time labels injected by JS -->
+          <!-- Events injected by JS -->
+        </div>
+      </div>
+    </section>
+
+    <!-- View: Kanban -->
+    <section id="view-kanban" class="view-section hidden-view h-[70vh] flex flex-col">
+      <p class="text-xs text-textSub mb-2"><i class="fas fa-info-circle"></i> 予定やタスクの進行状況を管理。矢印ボタンで移動できます。</p>
+      <div class="flex gap-4 overflow-x-auto flex-1 snap-x pb-2">
+        <!-- Todo -->
+        <div class="bg-bg border border-border rounded-xl p-3 min-w-[280px] w-80 flex flex-col snap-center">
+          <h3 class="font-bold mb-3 text-textSub flex items-center"><span class="w-3 h-3 rounded-full bg-red-400 mr-2"></span> 未着手</h3>
+          <div id="kanban-todo" class="flex-1 overflow-y-auto space-y-3"></div>
+        </div>
+        <!-- In Progress -->
+        <div class="bg-bg border border-border rounded-xl p-3 min-w-[280px] w-80 flex flex-col snap-center">
+          <h3 class="font-bold mb-3 text-textSub flex items-center"><span class="w-3 h-3 rounded-full bg-blue-400 mr-2"></span> 進行中</h3>
+          <div id="kanban-inprogress" class="flex-1 overflow-y-auto space-y-3"></div>
+        </div>
+        <!-- Done -->
+        <div class="bg-bg border border-border rounded-xl p-3 min-w-[280px] w-80 flex flex-col snap-center">
+          <h3 class="font-bold mb-3 text-textSub flex items-center"><span class="w-3 h-3 rounded-full bg-green-400 mr-2"></span> 完了</h3>
+          <div id="kanban-done" class="flex-1 overflow-y-auto space-y-3"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- View: Settings -->
+    <section id="view-settings" class="view-section hidden-view space-y-6">
+      <div class="bg-surface rounded-xl shadow-sm border border-border p-4">
+        <h3 class="font-bold mb-4 border-b border-border pb-2"><i class="fas fa-palette mr-2"></i> 外観・テーマ</h3>
+        <div class="space-y-4">
+          <div>
+            <label class="block text-sm text-textSub mb-1">カラーテーマ</label>
+            <div class="flex gap-2 flex-wrap">
+              <button class="theme-btn w-8 h-8 rounded-full border-2 border-transparent bg-gray-100" data-set-theme="light"></button>
+              <button class="theme-btn w-8 h-8 rounded-full border-2 border-transparent bg-gray-800" data-set-theme="dark"></button>
+              <button class="theme-btn w-8 h-8 rounded-full border-2 border-transparent bg-pink-100" data-set-theme="pink"></button>
+              <button class="theme-btn w-8 h-8 rounded-full border-2 border-transparent bg-green-100" data-set-theme="mint"></button>
+            </div>
+          </div>
+          <div>
+            <label class="block text-sm text-textSub mb-1">文字サイズ</label>
+            <select id="setting-fontsize" class="w-full p-2 rounded-lg">
+              <option value="text-sm">小</option>
+              <option value="text-base">中</option>
+              <option value="text-lg">大</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-sm text-textSub mb-1">推し背景画像 (アップロード)</label>
+            <input type="file" id="setting-bg-upload" accept="image/*" class="w-full text-sm file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-primaryFade file:text-primary hover:file:bg-primary hover:file:text-white">
+            <button id="btn-clear-bg" class="mt-2 text-xs text-red-500 hidden"><i class="fas fa-trash"></i> 背景をクリア</button>
+          </div>
+          <div>
+            <label class="block text-sm text-textSub mb-1">背景の透明度 (文字を読みやすく)</label>
+            <input type="range" id="setting-bg-opacity" min="0" max="1" step="0.1" value="0" class="w-full">
+          </div>
+        </div>
+      </div>
+
+      <div class="bg-surface rounded-xl shadow-sm border border-border p-4">
+        <h3 class="font-bold mb-4 border-b border-border pb-2"><i class="fas fa-bell mr-2"></i> 通知設定</h3>
+        <div class="space-y-4">
+          <label class="flex items-center justify-between">
+            <span class="text-sm">アプリ内通知（音とバナー）を有効にする</span>
+            <input type="checkbox" id="setting-notify-enable" class="w-5 h-5 accent-primary">
+          </label>
+          <div>
+            <label class="block text-sm text-textSub mb-1">デフォルトの事前通知タイミング</label>
+            <select id="setting-notify-default" class="w-full p-2 rounded-lg">
+              <option value="0">時間ちょうど</option>
+              <option value="15">15分前</option>
+              <option value="60">1時間前</option>
+              <option value="1440">1日前</option>
+            </select>
+          </div>
+        </div>
+      </div>
+      
+      <!-- Data Management -->
+      <div class="text-center pt-4">
+         <button id="btn-clear-all" class="text-sm text-red-500 underline">全データ削除 (リセット)</button>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Bottom Navigation -->
+  <nav class="fixed bottom-0 w-full h-16 bg-surface shadow-[0_-2px_10px_rgba(0,0,0,0.05)] border-t border-border flex justify-around items-center z-30 pb-safe">
+    <button class="nav-btn flex flex-col items-center text-primary w-16" data-target="view-home">
+      <i class="fas fa-home text-xl mb-1"></i><span class="text-[10px]">ホーム</span>
+    </button>
+    <button class="nav-btn flex flex-col items-center text-textSub hover:text-primary w-16" data-target="view-calendar">
+      <i class="fas fa-calendar-alt text-xl mb-1"></i><span class="text-[10px]">カレンダー</span>
+    </button>
+    <button class="nav-btn flex flex-col items-center text-textSub hover:text-primary w-16" data-target="view-timeline">
+      <i class="fas fa-stream text-xl mb-1"></i><span class="text-[10px]">タイムライン</span>
+    </button>
+    <button class="nav-btn flex flex-col items-center text-textSub hover:text-primary w-16" data-target="view-kanban">
+      <i class="fas fa-columns text-xl mb-1"></i><span class="text-[10px]">カンバン</span>
+    </button>
+    <button class="nav-btn flex flex-col items-center text-textSub hover:text-primary w-16" data-target="view-settings">
+      <i class="fas fa-cog text-xl mb-1"></i><span class="text-[10px]">設定</span>
+    </button>
+  </nav>
+
+  <!-- Floating Action Button -->
+  <button id="fab" class="fixed bottom-20 right-4 w-14 h-14 bg-primary text-white rounded-full shadow-lg z-30 flex items-center justify-center text-2xl transition-transform hover:scale-110 active:scale-95 pb-1">
+    <i class="fas fa-plus"></i>
+  </button>
+
+  <!-- Notification Banner -->
+  <div id="alert-banner" class="fixed top-0 left-0 w-full bg-red-500 text-white p-4 z-50 shadow-md transform -translate-y-full transition-transform duration-300 flex justify-between items-center">
+    <div class="flex items-center gap-3">
+      <i class="fas fa-bell animate-pulse"></i>
+      <div>
+        <p id="alert-title" class="font-bold text-sm">通知</p>
+        <p id="alert-desc" class="text-xs opacity-90">まもなく予定の時間です</p>
+      </div>
+    </div>
+    <button id="alert-close" class="text-white p-2"><i class="fas fa-times"></i></button>
+  </div>
+
+  <!-- Modal: Event Editor -->
+  <div id="modal-event" class="hidden-view fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black bg-opacity-50 backdrop-blur-sm animate-fade-in">
+    <div class="bg-surface w-full sm:w-[500px] h-[90vh] sm:h-auto sm:max-h-[90vh] rounded-t-2xl sm:rounded-2xl shadow-2xl flex flex-col transform transition-transform">
+      <div class="p-4 border-b border-border flex justify-between items-center bg-surface rounded-t-2xl">
+        <h3 class="font-bold text-lg" id="modal-event-title">予定の追加</h3>
+        <button class="close-modal text-textSub hover:text-red-500 p-2"><i class="fas fa-times text-xl"></i></button>
+      </div>
+      
+      <div class="p-4 overflow-y-auto flex-1 space-y-4">
+        <!-- Title & History -->
+        <div class="relative">
+          <input type="text" id="ev-title" placeholder="タイトル" class="w-full p-3 rounded-lg font-bold text-lg bg-bg border-none" autocomplete="off">
+          <!-- History Dropdown (Simplified) -->
+          <div id="ev-history-dropdown" class="hidden absolute top-full left-0 w-full bg-surface border border-border rounded-lg shadow-lg z-10 max-h-40 overflow-y-auto mt-1"></div>
+        </div>
+        
+        <!-- Date & Time -->
+        <div class="bg-bg p-3 rounded-lg space-y-3">
+          <label class="flex items-center justify-between">
+            <span class="text-sm font-bold"><i class="far fa-clock mr-1"></i> 終日</span>
+            <input type="checkbox" id="ev-allday" class="w-5 h-5 accent-primary">
+          </label>
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="text-xs text-textSub">開始</label>
+              <input type="datetime-local" id="ev-start" class="w-full p-2 rounded-lg text-sm">
+              <input type="date" id="ev-start-date" class="w-full p-2 rounded-lg text-sm hidden-view">
+            </div>
+            <div>
+              <label class="text-xs text-textSub">終了</label>
+              <input type="datetime-local" id="ev-end" class="w-full p-2 rounded-lg text-sm">
+              <input type="date" id="ev-end-date" class="w-full p-2 rounded-lg text-sm hidden-view">
+            </div>
+          </div>
+          <div>
+            <label class="text-xs text-textSub">繰り返し</label>
+            <select id="ev-recurrence" class="w-full p-2 rounded-lg text-sm">
+              <option value="none">なし</option>
+              <option value="daily">毎日</option>
+              <option value="weekly">毎週</option>
+              <option value="monthly">毎月</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Genre & Tags -->
+        <div class="space-y-2">
+          <label class="text-xs text-textSub font-bold">ジャンル</label>
+          <div class="flex gap-2 flex-wrap" id="ev-genres">
+            <!-- Generated by JS -->
+          </div>
+        </div>
+
+        <!-- Wage Calculator (if Job) -->
+        <div id="ev-wage-container" class="hidden-view bg-green-50 p-3 rounded-lg border border-green-200">
+          <label class="text-xs text-green-800 font-bold mb-1 block"><i class="fas fa-yen-sign"></i> 時給設定 (バイト)</label>
+          <div class="flex items-center gap-2">
+            <input type="number" id="ev-wage" placeholder="例: 1200" class="w-full p-2 rounded-lg text-sm" min="0">
+            <span class="text-sm text-textSub">円</span>
+          </div>
+        </div>
+
+        <!-- Checklists -->
+        <div>
+          <label class="text-xs text-textSub font-bold mb-1 block"><i class="fas fa-list-check"></i> 持ち物・TODO</label>
+          <div id="ev-todo-list" class="space-y-2 mb-2"></div>
+          <div class="flex gap-2">
+            <input type="text" id="ev-todo-input" placeholder="タスクを追加..." class="flex-1 p-2 rounded-lg text-sm bg-bg">
+            <button type="button" id="btn-add-todo" class="bg-primary text-white px-3 rounded-lg text-sm">追加</button>
+          </div>
+        </div>
+
+        <!-- Image Upload -->
+        <div>
+          <label class="text-xs text-textSub font-bold mb-1 block"><i class="fas fa-image"></i> 画像添付 (圧縮保存)</label>
+          <input type="file" id="ev-image-input" accept="image/*" class="w-full text-sm">
+          <div id="ev-image-preview" class="mt-2 hidden-view">
+             <img src="" class="max-h-32 rounded-lg object-cover">
+             <button type="button" id="btn-remove-image" class="text-xs text-red-500 mt-1"><i class="fas fa-times"></i> 削除</button>
+          </div>
+        </div>
+
+        <!-- Notification -->
+        <div class="bg-bg p-3 rounded-lg">
+          <label class="flex items-center justify-between mb-2">
+            <span class="text-sm font-bold"><i class="fas fa-bell mr-1"></i> 個別通知</span>
+            <input type="checkbox" id="ev-notify-enable" class="w-5 h-5 accent-primary" checked>
+          </label>
+          <select id="ev-notify-timing" class="w-full p-2 rounded-lg text-sm">
+             <option value="0">時間ちょうど</option>
+             <option value="15">15分前</option>
+             <option value="60">1時間前</option>
+             <option value="1440">1日前</option>
+          </select>
+        </div>
+        
+        <!-- Hidden Inputs for logic -->
+        <input type="hidden" id="ev-id">
+        <input type="hidden" id="ev-image-data">
+        <input type="hidden" id="ev-todos-data">
+      </div>
+      
+      <div class="p-4 border-t border-border flex gap-3 bg-surface pb-safe">
+        <button id="btn-delete-event" class="hidden-view px-4 py-3 rounded-xl text-red-500 bg-red-50 hover:bg-red-100 font-bold"><i class="fas fa-trash"></i></button>
+        <button class="close-modal flex-1 px-4 py-3 rounded-xl bg-gray-200 text-gray-700 font-bold">キャンセル</button>
+        <button id="btn-save-event" class="flex-1 px-4 py-3 rounded-xl bg-primary text-white font-bold shadow-md hover:bg-blue-600">保存</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Event Detail -->
+  <div id="modal-detail" class="hidden-view fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50 backdrop-blur-sm animate-fade-in p-4">
+    <div class="bg-surface w-full max-w-sm rounded-2xl shadow-2xl flex flex-col overflow-hidden relative">
+      <!-- Genre color header -->
+      <div id="det-header" class="h-3 w-full bg-primary"></div>
+      <div class="p-5 flex-1 overflow-y-auto space-y-4">
+        <div class="flex justify-between items-start">
+          <h2 id="det-title" class="text-2xl font-bold"></h2>
+          <div class="flex gap-2">
+             <button id="btn-copy-event" class="text-textSub hover:text-primary"><i class="fas fa-copy"></i></button>
+             <button id="btn-edit-event" class="text-textSub hover:text-primary"><i class="fas fa-edit"></i></button>
+             <button class="close-modal text-textSub hover:text-red-500"><i class="fas fa-times text-xl"></i></button>
+          </div>
+        </div>
+        
+        <div class="text-sm text-textSub flex items-center gap-2">
+          <i class="far fa-clock"></i>
+          <span id="det-time"></span>
+        </div>
+        
+        <div id="det-recurrence" class="text-xs inline-block px-2 py-1 rounded bg-gray-100 text-gray-600 hidden-view"></div>
+        
+        <div id="det-wage-result" class="hidden-view bg-green-50 text-green-800 p-3 rounded-lg text-sm font-bold border border-green-200 flex justify-between">
+           <span>概算給料</span>
+           <span id="det-wage-amount"></span>
+        </div>
+
+        <div id="det-todos-container" class="hidden-view">
+          <h4 class="font-bold text-sm mb-2 border-b border-border pb-1">TODO / 持ち物</h4>
+          <div id="det-todos" class="space-y-1"></div>
+        </div>
+
+        <div id="det-image-container" class="hidden-view mt-2">
+          <img id="det-image" src="" class="w-full rounded-lg shadow-sm border border-border">
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /* ==========================================
+       1. Utilities & Audio
+       ========================================== */
+    const Utils = {
+      uuid() { return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { let r = Math.random() * 16 | 0, v = c === 'x' ? r : (r & 0x3 | 0x8); return v.toString(16); }); },
+      formatDate(date, format = 'YYYY-MM-DD HH:mm') {
+        const d = new Date(date);
+        if(isNaN(d.getTime())) return '';
+        const map = {
+          YYYY: d.getFullYear(),
+          MM: ('0' + (d.getMonth() + 1)).slice(-2),
+          DD: ('0' + d.getDate()).slice(-2),
+          HH: ('0' + d.getHours()).slice(-2),
+          mm: ('0' + d.getMinutes()).slice(-2),
+        };
+        return format.replace(/YYYY|MM|DD|HH|mm/gi, matched => map[matched]);
+      },
+      formatLocalTimeForInput(dateStr) {
+        if(!dateStr) return '';
+        const d = new Date(dateStr);
+        d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
+        return d.toISOString().slice(0, 16);
+      },
+      // Canvas Image Compression
+      async compressImage(file) {
+        return new Promise((resolve) => {
+          const reader = new FileReader();
+          reader.onload = (e) => {
+            const img = new Image();
+            img.onload = () => {
+              const canvas = document.createElement('canvas');
+              const MAX_SIZE = 600; // max width/height to save space in localStorage
+              let width = img.width, height = img.height;
+              if (width > height) { if (width > MAX_SIZE) { height *= MAX_SIZE / width; width = MAX_SIZE; } } 
+              else { if (height > MAX_SIZE) { width *= MAX_SIZE / height; height = MAX_SIZE; } }
+              canvas.width = width; canvas.height = height;
+              const ctx = canvas.getContext('2d');
+              ctx.drawImage(img, 0, 0, width, height);
+              resolve(canvas.toDataURL('image/jpeg', 0.6));
+            };
+            img.src = e.target.result;
+          };
+          reader.readAsDataURL(file);
+        });
+      },
+      getDiffDays(d1, d2) {
+        const _d1 = new Date(d1); _d1.setHours(0,0,0,0);
+        const _d2 = new Date(d2); _d2.setHours(0,0,0,0);
+        return Math.floor((_d2 - _d1) / (1000 * 60 * 60 * 24));
+      },
+      getDiffHours(d1, d2) {
+        return (new Date(d2) - new Date(d1)) / (1000 * 60 * 60);
+      }
+    };
+
+    const AudioEngine = {
+      ctx: null,
+      init() { if(!this.ctx) { this.ctx = new (window.AudioContext || window.webkitAudioContext)(); } },
+      playBeep() {
+        try {
+          this.init();
+          if (this.ctx.state === 'suspended') this.ctx.resume();
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'sine'; osc.frequency.setValueAtTime(880, this.ctx.currentTime);
+          gain.gain.setValueAtTime(0.1, this.ctx.currentTime);
+          osc.connect(gain); gain.connect(this.ctx.destination);
+          osc.start(); setTimeout(() => osc.stop(), 150);
+          setTimeout(() => {
+            const osc2 = this.ctx.createOscillator();
+            osc2.frequency.setValueAtTime(1046.50, this.ctx.currentTime);
+            osc2.connect(gain); osc2.start(); setTimeout(() => osc2.stop(), 250);
+          }, 200);
+        } catch(e) { console.log("Audio not supported or blocked"); }
+      }
+    };
+
+    /* ==========================================
+       2. Data & State Management
+       ========================================== */
+    const GENRES = [
+      { id: 'task', label: '課題', color: 'bg-red-500', bgFade: 'bg-red-100', text: 'text-red-700', hex: '#ef4444' },
+      { id: 'job', label: 'バイト', color: 'bg-emerald-500', bgFade: 'bg-emerald-100', text: 'text-emerald-700', hex: '#10b981' },
+      { id: 'play', label: '遊び', color: 'bg-amber-500', bgFade: 'bg-amber-100', text: 'text-amber-700', hex: '#f59e0b' },
+      { id: 'important', label: '重要', color: 'bg-purple-500', bgFade: 'bg-purple-100', text: 'text-purple-700', hex: '#8b5cf6' },
+      { id: 'other', label: 'その他', color: 'bg-blue-500', bgFade: 'bg-blue-100', text: 'text-blue-700', hex: '#3b82f6' },
+    ];
+
+    const State = {
+      events: [],
+      settings: {
+        theme: 'light', fontSize: 'text-base', bgImage: null, bgOpacity: 0.1,
+        notifyGlobal: true, notifyDefaultTime: 60
+      },
+      currentDate: new Date(),
+      titlesHistory: new Set(),
+      notificationTimer: null,
+
+      load() {
+        const storedEvents = localStorage.getItem('sm_events');
+        if(storedEvents) this.events = JSON.parse(storedEvents);
+        const storedSettings = localStorage.getItem('sm_settings');
+        if(storedSettings) this.settings = {...this.settings, ...JSON.parse(storedSettings)};
+        
+        // Extract histories
+        this.events.forEach(e => { if(e.title) this.titlesHistory.add(e.title); });
+      },
+      save() {
+        try {
+          localStorage.setItem('sm_events', JSON.stringify(this.events));
+          localStorage.setItem('sm_settings', JSON.stringify(this.settings));
+        } catch(e) {
+          alert('保存容量の上限に達しました。画像を削除してください。');
+        }
+      },
+      addEvent(ev) {
+        const idx = this.events.findIndex(e => e.id === ev.id);
+        if(idx >= 0) this.events[idx] = ev; else this.events.push(ev);
+        if(ev.title) this.titlesHistory.add(ev.title);
+        this.save();
+      },
+      deleteEvent(id) {
+        this.events = this.events.filter(e => e.id !== id);
+        this.save();
+      },
+      getEvent(id) { return this.events.find(e => e.id === id); },
+      
+      // Expand recurrence for views
+      getExpandedEvents(viewStart, viewEnd) {
+        const result = [];
+        const vs = new Date(viewStart).getTime();
+        const ve = new Date(viewEnd).getTime();
+
+        this.events.forEach(ev => {
+          const eStart = new Date(ev.start).getTime();
+          const eEnd = new Date(ev.end).getTime();
+          const duration = eEnd - eStart;
+
+          if (ev.recurrence === 'none') {
+            if (eStart <= ve && eEnd >= vs) { result.push({...ev, instanceStart: ev.start, instanceEnd: ev.end}); }
+            return;
+          }
+
+          let currStart = new Date(ev.start);
+          let limit = 0;
+          while (currStart.getTime() <= ve && limit < 365) {
+            const currEnd = new Date(currStart.getTime() + duration);
+            if (currEnd.getTime() >= vs) {
+              result.push({
+                ...ev, 
+                instanceId: `${ev.id}-${currStart.getTime()}`,
+                instanceStart: currStart.toISOString(),
+                instanceEnd: currEnd.toISOString()
+              });
+            }
+            if (ev.recurrence === 'daily') currStart.setDate(currStart.getDate() + 1);
+            else if (ev.recurrence === 'weekly') currStart.setDate(currStart.getDate() + 7);
+            else if (ev.recurrence === 'monthly') currStart.setMonth(currStart.getMonth() + 1);
+            limit++;
+          }
+        });
+        return result.sort((a,b) => new Date(a.instanceStart) - new Date(b.instanceStart));
+      },
+
+      startNotificationCheck() {
+        if(this.notificationTimer) clearInterval(this.notificationTimer);
+        this.checkNotifications(); // immediate
+        this.notificationTimer = setInterval(() => this.checkNotifications(), 60000); // per minute
+      },
+      checkNotifications() {
+        if(!this.settings.notifyGlobal) return;
+        const now = new Date();
+        const lookahead = new Date(now.getTime() + (24 * 60 * 60 * 1000)); // check next 24h generated events
+        const upcoming = this.getExpandedEvents(now, lookahead);
+        
+        upcoming.forEach(ev => {
+          if(ev.status === 'done' || !ev.notifyEnable) return;
+          const targetTime = new Date(ev.instanceStart).getTime() - (ev.notifyTiming * 60 * 1000);
+          const diff = targetTime - now.getTime();
+          
+          // Trigger within a 1 min window
+          if (diff > -60000 && diff <= 0) {
+            // Check if already notified for this instance
+            ev.notifiedAt = ev.notifiedAt || [];
+            const instanceKey = ev.instanceId || ev.id;
+            if(!ev.notifiedAt.includes(instanceKey)) {
+              UI.showNotification(ev.title, `予定が近づいています (${Utils.formatDate(ev.instanceStart, 'HH:mm')})`);
+              
+              // Find original event and update notifiedAt
+              const original = this.getEvent(ev.id);
+              if(original) {
+                original.notifiedAt = original.notifiedAt || [];
+                original.notifiedAt.push(instanceKey);
+                this.save();
+              }
+            }
+          }
+        });
+      }
+    };
+
+    /* ==========================================
+       3. UI Rendering & Interaction
+       ========================================== */
+    const UI = {
+      currentView: 'view-home',
+      currentDetailId: null,
+
+      init() {
+        State.load();
+        this.applySettings();
+        this.setupEventListeners();
+        this.navigate('view-home');
+        State.startNotificationCheck();
+        
+        // Request OS Notification permission if needed
+        if ("Notification" in window && Notification.permission === "default") {
+          Notification.requestPermission();
+        }
+      },
+
+      applySettings() {
+        document.documentElement.setAttribute('data-theme', State.settings.theme);
+        document.documentElement.className = `font-sans antialiased pb-20 ${State.settings.fontSize}`;
+        
+        const bgLayer = document.getElementById('custom-bg-layer');
+        const overlayLayer = document.getElementById('custom-overlay-layer');
+        if(State.settings.bgImage) {
+          bgLayer.style.backgroundImage = `url(${State.settings.bgImage})`;
+          document.documentElement.style.setProperty('--overlay-opacity', State.settings.bgOpacity);
+          document.getElementById('btn-clear-bg').classList.remove('hidden');
+        } else {
+          bgLayer.style.backgroundImage = 'none';
+          document.documentElement.style.setProperty('--overlay-opacity', '1');
+          document.getElementById('btn-clear-bg').classList.add('hidden');
+        }
+
+        // update form inputs
+        document.getElementById('setting-fontsize').value = State.settings.fontSize;
+        document.getElementById('setting-bg-opacity').value = State.settings.bgOpacity;
+        document.getElementById('setting-notify-enable').checked = State.settings.notifyGlobal;
+        document.getElementById('setting-notify-default').value = State.settings.notifyDefaultTime;
+      },
+
+      navigate(viewId) {
+        document.querySelectorAll('.view-section').forEach(el => el.classList.add('hidden-view'));
+        document.getElementById(viewId).classList.remove('hidden-view');
+        this.currentView = viewId;
+
+        // Update Nav UI
+        document.querySelectorAll('.nav-btn').forEach(btn => {
+          if(btn.dataset.target === viewId) {
+            btn.classList.add('text-primary'); btn.classList.remove('text-textSub');
+          } else {
+            btn.classList.remove('text-primary'); btn.classList.add('text-textSub');
+          }
+        });
+
+        // Dynamic header title
+        const titles = { 'view-home': 'ホーム', 'view-calendar': 'カレンダー', 'view-timeline': 'タイムライン', 'view-kanban': 'カンバンボード', 'view-settings': '設定' };
+        document.getElementById('header-title').innerText = titles[viewId];
+
+        // Render target view
+        if(viewId === 'view-home') this.renderHome();
+        if(viewId === 'view-calendar') this.renderCalendar();
+        if(viewId === 'view-timeline') {
+          if(!document.getElementById('timeline-date').value) {
+            document.getElementById('timeline-date').value = Utils.formatDate(new Date(), 'YYYY-MM-DD');
+          }
+          this.renderTimeline();
+        }
+        if(viewId === 'view-kanban') this.renderKanban();
+      },
+
+      showNotification(title, body) {
+        AudioEngine.playBeep();
+        if ("Notification" in window && Notification.permission === "granted") {
+          new Notification(title, { body });
+        }
+        const banner = document.getElementById('alert-banner');
+        document.getElementById('alert-title').innerText = title;
+        document.getElementById('alert-desc').innerText = body;
+        banner.classList.remove('-translate-y-full');
+        setTimeout(() => banner.classList.add('-translate-y-full'), 5000);
+      },
+
+      getGenreConfig(genreId) { return GENRES.find(g => g.id === genreId) || GENRES[4]; },
+
+      // --- Views Rendering ---
+      renderHome() {
+        const now = new Date();
+        const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        const endOfDay = new Date(startOfDay.getTime() + 24*60*60*1000 - 1);
+        const endOfWeek = new Date(startOfDay.getTime() + 7*24*60*60*1000);
+
+        const todays = State.getExpandedEvents(startOfDay, endOfDay);
+        const weeks = State.getExpandedEvents(startOfDay, endOfWeek);
+
+        // Today
+        const todayContainer = document.getElementById('home-today-list');
+        todayContainer.innerHTML = '';
+        if(todays.length === 0) {
+          todayContainer.innerHTML = '<p class="text-sm opacity-80">今日の予定はありません。</p>';
+        } else {
+          todays.forEach(ev => {
+            const timeStr = ev.isAllDay ? '終日' : `${Utils.formatDate(ev.instanceStart, 'HH:mm')} - ${Utils.formatDate(ev.instanceEnd, 'HH:mm')}`;
+            todayContainer.innerHTML += `
+              <div class="bg-white bg-opacity-20 rounded p-2 text-sm flex justify-between items-center cursor-pointer hover:bg-opacity-30 backdrop-blur-sm" onclick="UI.openDetail('${ev.id}', '${ev.instanceStart}')">
+                <span class="font-bold truncate mr-2">${ev.title}</span>
+                <span class="text-xs whitespace-nowrap opacity-90"><i class="far fa-clock"></i> ${timeStr}</span>
+              </div>
+            `;
+          });
+        }
+
+        // Countdowns (Important events in future)
+        const countdownsContainer = document.getElementById('home-countdown-list');
+        countdownsContainer.innerHTML = '';
+        const futureImportant = State.events.filter(e => e.genre === 'important' && new Date(e.start) > now).sort((a,b) => new Date(a.start) - new Date(b.start));
+        if(futureImportant.length === 0) countdownsContainer.innerHTML = '<p class="text-xs text-textSub">予定なし</p>';
+        futureImportant.forEach(ev => {
+          const days = Utils.getDiffDays(now, ev.start);
+          countdownsContainer.innerHTML += `
+            <div class="bg-purple-100 border border-purple-200 rounded-xl p-3 min-w-[120px] snap-center cursor-pointer" onclick="UI.openDetail('${ev.id}')">
+              <div class="text-purple-800 text-xs font-bold mb-1 truncate">${ev.title}</div>
+              <div class="text-purple-600 text-lg font-black text-center">あと ${days} 日</div>
+            </div>
+          `;
+        });
+
+        // Week list
+        const weekContainer = document.getElementById('home-week-list');
+        weekContainer.innerHTML = '';
+        weeks.slice(0,10).forEach(ev => { // limit to 10
+          const genre = this.getGenreConfig(ev.genre);
+          const dateStr = Utils.formatDate(ev.instanceStart, 'MM/DD');
+          weekContainer.innerHTML += `
+            <li class="flex items-center gap-2 cursor-pointer p-1 rounded hover:bg-gray-50" onclick="UI.openDetail('${ev.id}', '${ev.instanceStart}')">
+              <span class="${genre.color} w-2 h-2 rounded-full flex-shrink-0"></span>
+              <span class="text-xs text-textSub w-10">${dateStr}</span>
+              <span class="truncate flex-1">${ev.title}</span>
+            </li>
+          `;
+        });
+
+        // Uncompleted Todos
+        const todoContainer = document.getElementById('home-todo-list');
+        todoContainer.innerHTML = '';
+        let hasTodos = false;
+        State.events.forEach(ev => {
+          if(ev.todos && ev.todos.length > 0) {
+            ev.todos.filter(t => !t.done).forEach(t => {
+              hasTodos = true;
+              todoContainer.innerHTML += `
+                <li class="flex items-center gap-2 bg-gray-50 p-2 rounded text-xs">
+                  <i class="far fa-square text-textSub"></i>
+                  <span class="truncate flex-1">${t.text}</span>
+                  <span class="text-[10px] text-textSub border border-border px-1 rounded truncate max-w-[80px]">${ev.title}</span>
+                </li>
+              `;
+            });
+          }
+        });
+        if(!hasTodos) todoContainer.innerHTML = '<p class="text-xs text-textSub">未完了のTODOはありません。</p>';
+      },
+
+      renderCalendar() {
+        const year = State.currentDate.getFullYear();
+        const month = State.currentDate.getMonth();
+        document.getElementById('cal-month-label').innerText = `${year}年 ${month + 1}月`;
+
+        const firstDay = new Date(year, month, 1);
+        const lastDay = new Date(year, month + 1, 0);
+        
+        // 1日より前の曜日分、前月の日付を含める
+        const startCalendar = new Date(firstDay);
+        startCalendar.setDate(1 - firstDay.getDay());
+        
+        const endCalendar = new Date(lastDay);
+        if (endCalendar.getDay() !== 6) {
+          endCalendar.setDate(lastDay.getDate() + (6 - lastDay.getDay()));
+        }
+
+        const eventsInView = State.getExpandedEvents(startCalendar, endCalendar);
+        const calBody = document.getElementById('calendar-body');
+        calBody.innerHTML = '';
+
+        let currentRenderDay = new Date(startCalendar);
+        
+        while (currentRenderDay <= endCalendar) {
+          // Render a week
+          const weekStart = new Date(currentRenderDay);
+          const weekEnd = new Date(currentRenderDay);
+          weekEnd.setDate(weekEnd.getDate() + 6);
+          weekEnd.setHours(23,59,59);
+
+          const weekDiv = document.createElement('div');
+          weekDiv.className = 'calendar-week';
+          
+          // Render day cells background
+          for (let i = 0; i < 7; i++) {
+            const cellDate = new Date(currentRenderDay);
+            cellDate.setDate(cellDate.getDate() + i);
+            const isCurrentMonth = cellDate.getMonth() === month;
+            const isToday = Utils.formatDate(cellDate,'YYYYMMDD') === Utils.formatDate(new Date(),'YYYYMMDD');
+            
+            const cell = document.createElement('div');
+            cell.className = `calendar-day-header ${isCurrentMonth ? '' : 'opacity-40'} ${isToday ? 'bg-primary text-white rounded-full w-6 h-6 mx-auto leading-6' : ''}`;
+            cell.style.gridColumn = i + 1;
+            cell.innerText = cellDate.getDate();
+            weekDiv.appendChild(cell);
+          }
+
+          // Render events in this week
+          const weekEvents = eventsInView.filter(e => {
+            return new Date(e.instanceStart) <= weekEnd && new Date(e.instanceEnd) >= weekStart;
+          });
+
+          // Simple row tracking to avoid overlaps in grid
+          const rowUsage = [];
+
+          weekEvents.forEach(ev => {
+            const evStart = new Date(ev.instanceStart);
+            const evEnd = new Date(ev.instanceEnd);
+            
+            // Calc grid position
+            let startCol = 1;
+            if (evStart > weekStart) startCol = evStart.getDay() + 1;
+            
+            let endCol = 7;
+            if (evEnd < weekEnd) endCol = evEnd.getDay() + 1;
+
+            const span = endCol - startCol + 1;
+            const genre = this.getGenreConfig(ev.genre);
+
+            const evEl = document.createElement('div');
+            evEl.className = `calendar-event ${genre.color} text-white cursor-pointer hover:opacity-80`;
+            evEl.style.gridColumn = `${startCol} / span ${span}`;
+            evEl.innerText = ev.title;
+            evEl.onclick = () => UI.openDetail(ev.id, ev.instanceStart);
+
+            // find empty row
+            let rowIndex = 2; // row 1 is header
+            while(true) {
+              if(!rowUsage[rowIndex]) rowUsage[rowIndex] = new Array(8).fill(false);
+              let canFit = true;
+              for(let c = startCol; c <= endCol; c++) {
+                if(rowUsage[rowIndex][c]) { canFit = false; break; }
+              }
+              if(canFit) {
+                for(let c = startCol; c <= endCol; c++) rowUsage[rowIndex][c] = true;
+                evEl.style.gridRow = rowIndex;
+                break;
+              }
+              rowIndex++;
+            }
+            weekDiv.appendChild(evEl);
+          });
+
+          calBody.appendChild(weekDiv);
+          currentRenderDay.setDate(currentRenderDay.getDate() + 7);
+        }
+      },
+
+      renderTimeline() {
+        const dateInput = document.getElementById('timeline-date').value;
+        if(!dateInput) return;
+        const targetDate = new Date(dateInput);
+        const startOfDay = new Date(targetDate.setHours(0,0,0,0));
+        const endOfDay = new Date(targetDate.setHours(23,59,59,999));
+
+        const canvas = document.getElementById('timeline-canvas');
+        canvas.innerHTML = '';
+        
+        // Render labels
+        for(let i=0; i<=24; i++) {
+          const label = document.createElement('div');
+          label.className = 'timeline-time-label';
+          label.style.top = `${i * 60}px`;
+          label.innerText = `${i}:00`;
+          canvas.appendChild(label);
+        }
+
+        const events = State.getExpandedEvents(startOfDay, endOfDay);
+        events.forEach(ev => {
+          if(ev.isAllDay) return; // Skip all day events for timeline
+          
+          const eStart = new Date(ev.instanceStart);
+          const eEnd = new Date(ev.instanceEnd);
+          
+          // Clamp to current day
+          const dStart = eStart < startOfDay ? startOfDay : eStart;
+          const dEnd = eEnd > endOfDay ? endOfDay : eEnd;
+
+          const startMinutes = (dStart.getHours() * 60) + dStart.getMinutes();
+          const endMinutes = (dEnd.getHours() * 60) + dEnd.getMinutes();
+          const duration = endMinutes - startMinutes;
+
+          const genre = this.getGenreConfig(ev.genre);
+          const el = document.createElement('div');
+          el.className = `timeline-event ${genre.bgFade} border-l-4 ${genre.text} border-current`;
+          el.style.top = `${startMinutes}px`;
+          el.style.height = `${Math.max(20, duration)}px`; // min height
+          el.innerHTML = `<div class="font-bold truncate">${ev.title}</div><div class="text-[10px] opacity-80">${Utils.formatDate(dStart, 'HH:mm')} - ${Utils.formatDate(dEnd, 'HH:mm')}</div>`;
+          el.onclick = () => UI.openDetail(ev.id, ev.instanceStart);
+          
+          canvas.appendChild(el);
+        });
+      },
+
+      renderKanban() {
+        const cols = {
+          'todo': document.getElementById('kanban-todo'),
+          'in-progress': document.getElementById('kanban-inprogress'),
+          'done': document.getElementById('kanban-done')
+        };
+        Object.values(cols).forEach(c => c.innerHTML = '');
+
+        // Use original events for Kanban, sort by date
+        const validEvents = State.events.filter(e => e.status).sort((a,b) => new Date(a.start) - new Date(b.start));
+        
+        validEvents.forEach(ev => {
+          const col = cols[ev.status] || cols['todo'];
+          const genre = this.getGenreConfig(ev.genre);
+          const isDone = ev.status === 'done';
+          
+          const card = document.createElement('div');
+          card.className = `bg-surface border border-border p-3 rounded-lg shadow-sm ${isDone ? 'opacity-60' : ''}`;
+          card.innerHTML = `
+            <div class="flex justify-between items-start mb-2">
+              <span class="text-xs px-2 py-0.5 rounded-full ${genre.bgFade} ${genre.text} font-bold">${genre.label}</span>
+              <div class="flex gap-1">
+                 ${ev.status !== 'todo' ? `<button onclick="UI.moveKanban('${ev.id}', 'prev')" class="text-textSub p-1"><i class="fas fa-chevron-left"></i></button>` : ''}
+                 ${ev.status !== 'done' ? `<button onclick="UI.moveKanban('${ev.id}', 'next')" class="text-textSub p-1"><i class="fas fa-chevron-right"></i></button>` : ''}
+              </div>
+            </div>
+            <h4 class="font-bold text-sm cursor-pointer hover:text-primary truncate" onclick="UI.openDetail('${ev.id}')">${ev.title}</h4>
+            <div class="text-[10px] text-textSub mt-1"><i class="far fa-clock"></i> ${Utils.formatDate(ev.start, 'MM/DD HH:mm')}</div>
+          `;
+          col.appendChild(card);
+        });
+      },
+
+      moveKanban(id, dir) {
+        const ev = State.getEvent(id);
+        if(!ev) return;
+        const states = ['todo', 'in-progress', 'done'];
+        const idx = states.indexOf(ev.status);
+        if(dir === 'prev' && idx > 0) ev.status = states[idx-1];
+        if(dir === 'next' && idx < 2) ev.status = states[idx+1];
+        State.save();
+        this.renderKanban();
+      },
+
+      // --- Modals & Forms ---
+      openEventModal(evData = null) {
+        const modal = document.getElementById('modal-event');
+        modal.classList.remove('hidden-view');
+        const isEdit = !!evData;
+        document.getElementById('modal-event-title').innerText = isEdit ? '予定の編集' : '予定の追加';
+        document.getElementById('btn-delete-event').classList.toggle('hidden-view', !isEdit);
+        
+        // Reset form
+        document.getElementById('ev-title').value = '';
+        document.getElementById('ev-allday').checked = false;
+        document.getElementById('ev-recurrence').value = 'none';
+        document.getElementById('ev-wage').value = '';
+        document.getElementById('ev-wage-container').classList.add('hidden-view');
+        document.getElementById('ev-todo-list').innerHTML = '';
+        document.getElementById('ev-todos-data').value = '[]';
+        document.getElementById('ev-image-input').value = '';
+        document.getElementById('ev-image-preview').classList.add('hidden-view');
+        document.getElementById('ev-image-data').value = '';
+        document.getElementById('ev-notify-enable').checked = true;
+        document.getElementById('ev-notify-timing').value = State.settings.notifyDefaultTime;
+        
+        // Set dates
+        const now = new Date();
+        now.setMinutes(now.getMinutes() - now.getMinutes() % 15); // round to 15m
+        let start = now;
+        let end = new Date(now.getTime() + 60*60*1000);
+        
+        // Genre buttons
+        const genreContainer = document.getElementById('ev-genres');
+        genreContainer.innerHTML = '';
+        GENRES.forEach(g => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = `px-3 py-1 rounded-full text-xs font-bold border ${g.bgFade} ${g.text} genre-btn`;
+          btn.dataset.val = g.id;
+          btn.innerText = g.label;
+          btn.onclick = () => {
+             document.querySelectorAll('.genre-btn').forEach(b => b.classList.remove('ring-2', 'ring-offset-1', 'ring-primary'));
+             btn.classList.add('ring-2', 'ring-offset-1', 'ring-primary');
+             document.getElementById('ev-wage-container').classList.toggle('hidden-view', g.id !== 'job');
+          };
+          genreContainer.appendChild(btn);
+        });
+        genreContainer.children[0].click(); // default
+
+        if(isEdit) {
+          document.getElementById('ev-id').value = evData.id;
+          document.getElementById('ev-title').value = evData.title;
+          document.getElementById('ev-allday').checked = evData.isAllDay;
+          document.getElementById('ev-recurrence').value = evData.recurrence;
+          start = new Date(evData.start);
+          end = new Date(evData.end);
+          genreContainer.querySelector(`[data-val="${evData.genre}"]`)?.click();
+          if(evData.genre === 'job' && evData.hourlyWage) document.getElementById('ev-wage').value = evData.hourlyWage;
+          
+          if(evData.todos) {
+            document.getElementById('ev-todos-data').value = JSON.stringify(evData.todos);
+            this.renderFormTodos(evData.todos);
+          }
+          if(evData.image) {
+            document.getElementById('ev-image-data').value = evData.image;
+            document.getElementById('ev-image-preview').classList.remove('hidden-view');
+            document.getElementById('ev-image-preview').querySelector('img').src = evData.image;
+          }
+          if(evData.notifyEnable !== undefined) {
+             document.getElementById('ev-notify-enable').checked = evData.notifyEnable;
+             document.getElementById('ev-notify-timing').value = evData.notifyTiming;
+          }
+        } else {
+          document.getElementById('ev-id').value = Utils.uuid();
+        }
+
+        this.toggleDateInputs(document.getElementById('ev-allday').checked);
+        
+        // set values
+        document.getElementById('ev-start').value = Utils.formatLocalTimeForInput(start);
+        document.getElementById('ev-end').value = Utils.formatLocalTimeForInput(end);
+        document.getElementById('ev-start-date').value = Utils.formatDate(start, 'YYYY-MM-DD');
+        document.getElementById('ev-end-date').value = Utils.formatDate(end, 'YYYY-MM-DD');
+      },
+
+      toggleDateInputs(isAllDay) {
+        document.getElementById('ev-start').classList.toggle('hidden-view', isAllDay);
+        document.getElementById('ev-end').classList.toggle('hidden-view', isAllDay);
+        document.getElementById('ev-start-date').classList.toggle('hidden-view', !isAllDay);
+        document.getElementById('ev-end-date').classList.toggle('hidden-view', !isAllDay);
+      },
+
+      renderFormTodos(todos) {
+        const container = document.getElementById('ev-todo-list');
+        container.innerHTML = '';
+        todos.forEach((t, idx) => {
+          container.innerHTML += `
+            <div class="flex justify-between items-center bg-gray-50 p-2 rounded text-sm border border-border">
+              <span>${t.text}</span>
+              <button type="button" class="text-red-500 hover:text-red-700 p-1" onclick="UI.removeFormTodo(${idx})"><i class="fas fa-trash"></i></button>
+            </div>
+          `;
+        });
+      },
+      addFormTodo() {
+        const input = document.getElementById('ev-todo-input');
+        if(!input.value.trim()) return;
+        const todosStr = document.getElementById('ev-todos-data').value || '[]';
+        const todos = JSON.parse(todosStr);
+        todos.push({ id: Utils.uuid(), text: input.value.trim(), done: false });
+        document.getElementById('ev-todos-data').value = JSON.stringify(todos);
+        this.renderFormTodos(todos);
+        input.value = '';
+      },
+      removeFormTodo(idx) {
+        const todos = JSON.parse(document.getElementById('ev-todos-data').value);
+        todos.splice(idx, 1);
+        document.getElementById('ev-todos-data').value = JSON.stringify(todos);
+        this.renderFormTodos(todos);
+      },
+
+      saveEvent() {
+        const title = document.getElementById('ev-title').value.trim();
+        if(!title) { alert('タイトルを入力してください。'); return; }
+        
+        const isAllDay = document.getElementById('ev-allday').checked;
+        let start, end;
+        if(isAllDay) {
+          start = new Date(document.getElementById('ev-start-date').value);
+          end = new Date(document.getElementById('ev-end-date').value);
+          end.setHours(23, 59, 59); // end of day
+        } else {
+          start = new Date(document.getElementById('ev-start').value);
+          end = new Date(document.getElementById('ev-end').value);
+        }
+        if(end < start) { alert('終了日時は開始日時より後にしてください。'); return; }
+
+        const genreBtn = document.querySelector('.genre-btn.ring-2');
+        const genre = genreBtn ? genreBtn.dataset.val : 'other';
+        
+        const existingEvent = State.getEvent(document.getElementById('ev-id').value);
+
+        const ev = {
+          id: document.getElementById('ev-id').value,
+          title, start: start.toISOString(), end: end.toISOString(), isAllDay,
+          recurrence: document.getElementById('ev-recurrence').value,
+          genre,
+          todos: JSON.parse(document.getElementById('ev-todos-data').value || '[]'),
+          image: document.getElementById('ev-image-data').value,
+          hourlyWage: genre === 'job' ? Number(document.getElementById('ev-wage').value) || 0 : 0,
+          status: existingEvent ? existingEvent.status : 'todo', // maintain status if exists
+          notifyEnable: document.getElementById('ev-notify-enable').checked,
+          notifyTiming: Number(document.getElementById('ev-notify-timing').value),
+          notifiedAt: existingEvent ? existingEvent.notifiedAt : []
+        };
+
+        State.addEvent(ev);
+        document.getElementById('modal-event').classList.add('hidden-view');
+        this.navigate(this.currentView); // reload current view
+      },
+
+      openDetail(id, instanceStartStr = null) {
+        const ev = State.getEvent(id);
+        if(!ev) return;
+        this.currentDetailId = id;
+        
+        const modal = document.getElementById('modal-detail');
+        modal.classList.remove('hidden-view');
+        
+        const genre = this.getGenreConfig(ev.genre);
+        document.getElementById('det-header').className = `h-3 w-full ${genre.color}`;
+        document.getElementById('det-title').innerText = ev.title;
+        
+        // Time display
+        let startToUse = new Date(ev.start);
+        let endToUse = new Date(ev.end);
+        if(instanceStartStr) { // If opened from expanded view
+          startToUse = new Date(instanceStartStr);
+          const duration = new Date(ev.end) - new Date(ev.start);
+          endToUse = new Date(startToUse.getTime() + duration);
+        }
+
+        const format = ev.isAllDay ? 'YYYY/MM/DD' : 'YYYY/MM/DD HH:mm';
+        const sStr = Utils.formatDate(startToUse, format);
+        const eStr = Utils.formatDate(endToUse, format);
+        document.getElementById('det-time').innerText = sStr === eStr ? sStr : `${sStr} - ${eStr}`;
+
+        // Recurrence badge
+        const recEl = document.getElementById('det-recurrence');
+        if(ev.recurrence !== 'none') {
+           const map = {daily:'毎日', weekly:'毎週', monthly:'毎月'};
+           recEl.innerText = `🔄 ${map[ev.recurrence]}`;
+           recEl.classList.remove('hidden-view');
+        } else { recEl.classList.add('hidden-view'); }
+
+        // Wage calc
+        const wageEl = document.getElementById('det-wage-result');
+        if(ev.genre === 'job' && ev.hourlyWage > 0) {
+           const hours = Utils.getDiffHours(startToUse, endToUse);
+           const est = Math.floor(hours * ev.hourlyWage);
+           document.getElementById('det-wage-amount').innerText = `¥${est.toLocaleString()}`;
+           wageEl.classList.remove('hidden-view');
+        } else { wageEl.classList.add('hidden-view'); }
+
+        // Todos
+        const todosCont = document.getElementById('det-todos-container');
+        const todosList = document.getElementById('det-todos');
+        if(ev.todos && ev.todos.length > 0) {
+          todosCont.classList.remove('hidden-view');
+          todosList.innerHTML = '';
+          ev.todos.forEach((t, i) => {
+            todosList.innerHTML += `
+              <label class="flex items-center gap-2 cursor-pointer py-1">
+                <input type="checkbox" class="w-4 h-4 accent-primary" ${t.done ? 'checked' : ''} onchange="UI.toggleTodo('${ev.id}', ${i}, this.checked)">
+                <span class="text-sm ${t.done ? 'line-through text-textSub' : ''}">${t.text}</span>
+              </label>
+            `;
+          });
+        } else { todosCont.classList.add('hidden-view'); }
+
+        // Image
+        const imgCont = document.getElementById('det-image-container');
+        if(ev.image) {
+          document.getElementById('det-image').src = ev.image;
+          imgCont.classList.remove('hidden-view');
+        } else { imgCont.classList.add('hidden-view'); }
+      },
+
+      toggleTodo(evId, todoIdx, isChecked) {
+        const ev = State.getEvent(evId);
+        if(ev && ev.todos[todoIdx]) {
+           ev.todos[todoIdx].done = isChecked;
+           State.save();
+           this.openDetail(evId); // re-render
+           if(this.currentView === 'view-home') this.renderHome();
+        }
+      },
+
+      setupEventListeners() {
+        // Nav
+        document.querySelectorAll('.nav-btn').forEach(btn => {
+          btn.addEventListener('click', (e) => this.navigate(e.currentTarget.dataset.target));
+        });
+
+        // FAB
+        document.getElementById('fab').addEventListener('click', () => this.openEventModal());
+
+        // Modals Close
+        document.querySelectorAll('.close-modal').forEach(btn => {
+          btn.addEventListener('click', (e) => {
+            e.target.closest('.modal, [id^="modal-"]').classList.add('hidden-view');
+            document.getElementById('ev-history-dropdown').classList.add('hidden');
+          });
+        });
+
+        // Event Form Handlers
+        document.getElementById('ev-allday').addEventListener('change', (e) => this.toggleDateInputs(e.target.checked));
+        document.getElementById('btn-add-todo').addEventListener('click', () => this.addFormTodo());
+        document.getElementById('ev-todo-input').addEventListener('keypress', (e) => { if(e.key === 'Enter') { e.preventDefault(); this.addFormTodo(); }});
+        
+        // Image Upload
+        document.getElementById('ev-image-input').addEventListener('change', async (e) => {
+           if(e.target.files && e.target.files[0]) {
+             try {
+               const base64 = await Utils.compressImage(e.target.files[0]);
+               document.getElementById('ev-image-data').value = base64;
+               document.getElementById('ev-image-preview').querySelector('img').src = base64;
+               document.getElementById('ev-image-preview').classList.remove('hidden-view');
+             } catch(err) { console.error("Image compression failed", err); alert('画像の処理に失敗しました'); }
+           }
+        });
+        document.getElementById('btn-remove-image').addEventListener('click', () => {
+           document.getElementById('ev-image-input').value = '';
+           document.getElementById('ev-image-data').value = '';
+           document.getElementById('ev-image-preview').classList.add('hidden-view');
+        });
+
+        document.getElementById('btn-save-event').addEventListener('click', () => this.saveEvent());
+        document.getElementById('btn-delete-event').addEventListener('click', () => {
+           if(confirm('この予定を削除しますか？')) {
+             State.deleteEvent(document.getElementById('ev-id').value);
+             document.getElementById('modal-event').classList.add('hidden-view');
+             this.navigate(this.currentView);
+           }
+        });
+
+        // Autocomplete Title History
+        const titleInput = document.getElementById('ev-title');
+        const historyDrop = document.getElementById('ev-history-dropdown');
+        titleInput.addEventListener('input', (e) => {
+           const val = e.target.value.toLowerCase();
+           historyDrop.innerHTML = '';
+           if(!val) { historyDrop.classList.add('hidden'); return; }
+           const matches = Array.from(State.titlesHistory).filter(t => t.toLowerCase().includes(val)).slice(0,5);
+           if(matches.length > 0) {
+             matches.forEach(m => {
+               const d = document.createElement('div');
+               d.className = 'p-2 hover:bg-gray-100 cursor-pointer border-b border-border text-sm';
+               d.innerText = m;
+               d.onclick = () => { titleInput.value = m; historyDrop.classList.add('hidden'); };
+               historyDrop.appendChild(d);
+             });
+             historyDrop.classList.remove('hidden');
+           } else { historyDrop.classList.add('hidden'); }
+        });
+        document.addEventListener('click', (e) => { if(e.target !== titleInput) historyDrop.classList.add('hidden'); });
+
+        // Detail Actions
+        document.getElementById('btn-edit-event').addEventListener('click', () => {
+           document.getElementById('modal-detail').classList.add('hidden-view');
+           this.openEventModal(State.getEvent(this.currentDetailId));
+        });
+        document.getElementById('btn-copy-event').addEventListener('click', () => {
+           const evToCopy = {...State.getEvent(this.currentDetailId)};
+           document.getElementById('modal-detail').classList.add('hidden-view');
+           evToCopy.id = Utils.uuid(); // new ID
+           evToCopy.title = evToCopy.title + ' (コピー)';
+           this.openEventModal(evToCopy);
+        });
+
+        // Calendar Controls
+        document.getElementById('cal-prev').addEventListener('click', () => {
+           State.currentDate.setMonth(State.currentDate.getMonth() - 1);
+           this.renderCalendar();
+        });
+        document.getElementById('cal-next').addEventListener('click', () => {
+           State.currentDate.setMonth(State.currentDate.getMonth() + 1);
+           this.renderCalendar();
+        });
+
+        // Timeline Controls
+        document.getElementById('timeline-date').addEventListener('change', () => this.renderTimeline());
+
+        // Settings
+        document.querySelectorAll('.theme-btn').forEach(btn => {
+          btn.addEventListener('click', (e) => {
+            State.settings.theme = e.currentTarget.dataset.setTheme;
+            State.save(); this.applySettings();
+          });
+        });
+        document.getElementById('setting-fontsize').addEventListener('change', (e) => {
+          State.settings.fontSize = e.target.value; State.save(); this.applySettings();
+        });
+        document.getElementById('setting-bg-upload').addEventListener('change', async (e) => {
+          if(e.target.files && e.target.files[0]) {
+             try {
+               const base64 = await Utils.compressImage(e.target.files[0]);
+               State.settings.bgImage = base64;
+               State.save(); this.applySettings();
+             } catch(err) { alert('画像の保存に失敗しました。ファイルサイズが大きすぎる可能性があります。'); }
+          }
+        });
+        document.getElementById('btn-clear-bg').addEventListener('click', () => {
+          State.settings.bgImage = null; document.getElementById('setting-bg-upload').value = '';
+          State.save(); this.applySettings();
+        });
+        document.getElementById('setting-bg-opacity').addEventListener('input', (e) => {
+          State.settings.bgOpacity = e.target.value; State.save(); this.applySettings();
+        });
+        document.getElementById('setting-notify-enable').addEventListener('change', (e) => {
+          State.settings.notifyGlobal = e.target.checked; State.save();
+        });
+        document.getElementById('setting-notify-default').addEventListener('change', (e) => {
+          State.settings.notifyDefaultTime = Number(e.target.value); State.save();
+        });
+        document.getElementById('btn-clear-all').addEventListener('click', () => {
+          if(confirm('本当に全てのデータを削除しますか？この操作は元に戻せません。')) {
+             localStorage.removeItem('sm_events');
+             localStorage.removeItem('sm_settings');
+             location.reload();
+          }
+        });
+        document.getElementById('btn-notification-test').addEventListener('click', () => {
+          UI.showNotification('テスト通知', '通知機能は正常に動作しています。');
+        });
+        document.getElementById('alert-close').addEventListener('click', () => {
+          document.getElementById('alert-banner').classList.add('-translate-y-full');
+        });
+      }
+    };
+
+    // Bootstrap
+    window.addEventListener('DOMContentLoaded', () => {
+      UI.init();
+    });
+
+  </script>
+</body>
+</html>
