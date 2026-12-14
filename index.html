@@ -1436,5 +1436,92 @@
     });
 
   </script>
+  <!-- ▼ ここから追加（スプレッドシート通知＆全画面アプリ化機能） ▼ -->
+<script>
+(function() {
+  const GAS_URL = "https://script.google.com/macros/s/AKfycbyNliXPLMjoBFQNYmC5NQ1gMww-f_P0fT3hpIqwwlIQGexvMaYhxziT61hIY3oFZu-3/exec";
+
+  // 1. ホーム画面に追加したときブラウザ枠を消して全画面アプリにする設定
+  const manifest = {
+    name: "Smart Schedule Manager",
+    short_name: "スケジュール",
+    start_url: "https://080711hanna.github.io/kadaikenkyuu/",
+    display: "standalone",
+    background_color: "#ffffff",
+    theme_color: "#3b82f6"
+  };
+  const manifestTag = document.createElement("link");
+  manifestTag.rel = "manifest";
+  manifestTag.href = "data:application/manifest+json;charset=utf-8," + encodeURIComponent(JSON.stringify(manifest));
+  document.head.appendChild(manifestTag);
+
+  const metaApple = document.createElement("meta");
+  metaApple.name = "apple-mobile-web-app-capable";
+  metaApple.content = "yes";
+  document.head.appendChild(metaApple);
+
+  // 2. 設定画面に「通知用メールアドレス」入力欄を追加
+  const notifyDefaultSelect = document.getElementById("setting-notify-default");
+  if (notifyDefaultSelect && notifyDefaultSelect.parentElement) {
+    const emailDiv = document.createElement("div");
+    emailDiv.innerHTML = `
+      <label class="block text-sm text-textSub mb-1 mt-3">通知を受け取るメールアドレス（スリープ中通知用）</label>
+      <input type="email" id="setting-notify-email" placeholder="example@gmail.com" class="w-full p-2 rounded-lg text-sm">
+      <p class="text-xs text-textSub mt-1">※入力するとアプリを閉じていてもメールで通知が届きます</p>
+    `;
+    notifyDefaultSelect.parentElement.after(emailDiv);
+
+    const emailInput = document.getElementById("setting-notify-email");
+    emailInput.value = localStorage.getItem("sm_notify_email") || "";
+    emailInput.addEventListener("input", function() {
+      localStorage.setItem("sm_notify_email", this.value.trim());
+    });
+  }
+
+  // 3. 予定の「保存」ボタンが押されたらスプレッドシートへ送信
+  const saveBtn = document.getElementById("btn-save-event");
+  if (saveBtn) {
+    saveBtn.addEventListener("click", function() {
+      const title = (document.getElementById("ev-title")?.value || "").trim();
+      const notifyEnable = document.getElementById("ev-notify-enable")?.checked;
+      const email = (localStorage.getItem("sm_notify_email") || "").trim();
+
+      if (!title || !notifyEnable) return;
+
+      if (!email) {
+        alert("※アプリを閉じた状態での通知を受け取るには、下の「設定」タブからメールアドレスを入力してください！");
+        return;
+      }
+
+      const isAllDay = document.getElementById("ev-allday")?.checked;
+      const startVal = isAllDay
+        ? (document.getElementById("ev-start-date")?.value ? document.getElementById("ev-start-date").value + "T09:00" : "")
+        : (document.getElementById("ev-start")?.value || "");
+
+      if (!startVal) return;
+
+      const startDate = new Date(startVal);
+      if (isNaN(startDate.getTime())) return;
+
+      const timingMin = parseInt(document.getElementById("ev-notify-timing")?.value || "0", 10);
+      const notifyDate = new Date(startDate.getTime() - timingMin * 60 * 1000);
+
+      const pad = n => String(n).padStart(2, "0");
+      const jstStr = `${notifyDate.getFullYear()}-${pad(notifyDate.getMonth() + 1)}-${pad(notifyDate.getDate())}T${pad(notifyDate.getHours())}:${pad(notifyDate.getMinutes())}:00+09:00`;
+
+      fetch(GAS_URL, {
+        method: "POST",
+        mode: "no-cors",
+        body: JSON.stringify({
+          notifyTime: jstStr,
+          title: title,
+          email: email
+        })
+      }).catch(err => console.log("送信エラー:", err));
+    }, true);
+  }
+})();
+</script>
+<!-- ▲ ここまで追加 ▲ -->
 </body>
 </html>
