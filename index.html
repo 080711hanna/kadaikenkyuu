@@ -1523,5 +1523,59 @@
 })();
 </script>
 <!-- ▲ ここまで追加 ▲ -->
+  <!-- ▼ テストメール送信ボタンの追加 ▼ -->
+<script>
+(function() {
+  const GAS_URL = "https://script.google.com/macros/s/AKfycbyNliXPLMjoBFQNYmC5NQ1gMww-f_P0fT3hpIqwwlIQGexvMaYhxziT61hIY3oFZu-3/exec";
+  const emailInput = document.getElementById("setting-notify-email");
+  if (!emailInput || !emailInput.parentElement) return;
+
+  const testBtn = document.createElement("button");
+  testBtn.type = "button";
+  testBtn.textContent = "テストメールを送信する";
+  testBtn.className = "mt-2 px-4 py-2 rounded-lg bg-primary text-white text-sm font-bold hover:opacity-90";
+
+  const statusMsg = document.createElement("p");
+  statusMsg.className = "text-xs text-textSub mt-1";
+
+  emailInput.parentElement.appendChild(testBtn);
+  emailInput.parentElement.appendChild(statusMsg);
+
+  testBtn.addEventListener("click", function() {
+    const email = (emailInput.value || "").trim();
+    if (!email || !email.includes("@")) {
+      alert("先に正しいメールアドレスを入力してください！");
+      return;
+    }
+
+    // 端末とサーバーの時計ズレ対策で1分前の時刻を送る
+    const target = new Date(Date.now() - 60 * 1000);
+    const pad = n => String(n).padStart(2, "0");
+    const jstStr = `${target.getFullYear()}-${pad(target.getMonth() + 1)}-${pad(target.getDate())}T${pad(target.getHours())}:${pad(target.getMinutes())}:00+09:00`;
+
+    testBtn.disabled = true;
+    testBtn.classList.add("opacity-50");
+    statusMsg.textContent = "送信しました！1〜2分ほどでメールが届くか確認してください（連打防止のため60秒ロック中）";
+
+    fetch(GAS_URL, {
+      method: "POST",
+      mode: "no-cors",
+      body: JSON.stringify({
+        notifyTime: jstStr,
+        title: "【テスト】通知の確認",
+        email: email
+      })
+    }).catch(() => {
+      statusMsg.textContent = "送信に失敗しました。通信環境を確認してください。";
+    });
+
+    setTimeout(() => {
+      testBtn.disabled = false;
+      testBtn.classList.remove("opacity-50");
+    }, 60000);
+  });
+})();
+</script>
+<!-- ▲ テストメール送信ボタンここまで ▲ -->
 </body>
 </html>
